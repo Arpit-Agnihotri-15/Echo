@@ -1,93 +1,358 @@
 import { Hono } from 'hono';
-import { context, redis, reddit } from '@devvit/web/server';
+import { context, redis } from '@devvit/web/server';
+import { CONFIG } from '../../shared/config';
+import { betterRun, score } from '../../shared/scoring';
+import { parseMoves, simulate, toTrajectory } from '../../shared/sim';
 import type {
-  DecrementResponse,
-  IncrementResponse,
+  ErrorResponse,
   InitResponse,
-} from '../../shared/api';
-
-type ErrorResponse = {
-  status: 'error';
-  message: string;
-};
+  LeaderboardResponse,
+  PreviewResponse,
+  RunRequest,
+  RunResponse,
+} from '../../shared/types';
+import { buildCandidates, loadGhost, selfCards } from '../core/ghosts';
+import { currentName, playerStats, touchStreak } from '../core/player';
+import { K, ensurePost, metric, num, qualityScore } from '../core/store';
 
 export const api = new Hono();
 
-api.get('/init', async (c) => {
+const err = (message: string): ErrorResponse => ({ status: 'error', message });
+
+async function publishBest(
+  postId: string,
+  userId: string,
+  anonymous: boolean,
+  name: string
+) {
+  const run = await redis.hGetAll(K.run(postId, userId));
+  if (!run.bestGhost || run.published === '1') return run.bestGhost ?? '';
+  const id = run.bestGhost;
+  await redis.hSet(K.ghost(postId, id), {
+    published: '1',
+    owner: anonymous ? 'A Redditor' : `u/${name}`,
+  });
+  await redis.zAdd(K.ghosts(postId), {
+    member: id,
+    score: qualityScore(run.bestOutcome as never, num(run.bestSteps)),
+  });
+  await redis.zAdd(K.ghostsNew(postId), { member: id, score: Date.now() });
+  await redis.hSet(K.run(postId, userId), { published: '1' });
+  return id;
+}
+
+api.get('/preview', async (c) => {
   const { postId } = context;
+  if (!postId) return c.json(err('postId missing'), 400);
+  const { room, day } = await ensurePost(postId);
+  const top = await redis.zRange(K.ghosts(postId), 0, 2, {
+    by: 'rank',
+    reverse: true,
+  });
+  const trails = (
+    await Promise.all(top.map((m) => loadGhost(postId, m.member)))
+  ).flatMap((g) => (g && !g.hidden ? [g.moves] : []));
+  const echoes = await redis.zCard(K.ghosts(postId));
+  return c.json<PreviewResponse>({
+    type: 'preview',
+    day,
+    room,
+    trails,
+    echoesSoFar: echoes,
+  });
+});
 
-  if (!postId) {
-    console.error('API Init Error: postId not found in devvit context');
-    return c.json<ErrorResponse>(
-      {
-        status: 'error',
-        message: 'postId is required but missing from context',
-      },
-      400
-    );
-  }
-
+api.get('/init', async (c) => {
+  const { postId, userId } = context;
+  if (!postId)
+    return c.json(err('postId is required but missing from context'), 400);
   try {
-    const [count, username] = await Promise.all([
-      redis.get('count'),
-      reddit.getCurrentUsername(),
+    const { room, day } = await ensurePost(postId);
+    await metric(postId, 'opened');
+    const run = userId ? await redis.hGetAll(K.run(postId, userId)) : {};
+    const used = num(run.attempts);
+    const name = userId ? await currentName() : 'anonymous';
+    if (userId) await redis.hSet(K.user(userId), { name });
+    const player = await playerStats(userId, name);
+    const [cards, mine, haunt, echoes, legacyRaw] = await Promise.all([
+      buildCandidates(
+        postId,
+        userId ?? 'guest',
+        used + 1,
+        (run.used ?? '').split(',').filter(Boolean)
+      ),
+      userId ? selfCards(postId, userId, used) : Promise.resolve([]),
+      redis.get(K.haunt(postId)),
+      redis.zCard(K.ghosts(postId)),
+      userId
+        ? redis.hGetAll(K.legacy(userId))
+        : Promise.resolve({} as Record<string, string>),
     ]);
-
+    const legacy = {
+      assists: num(legacyRaw.assists),
+      betrayals: num(legacyRaw.betrayals),
+      summons: num(legacyRaw.summons),
+    };
     return c.json<InitResponse>({
       type: 'init',
-      postId: postId,
-      count: count ? parseInt(count) : 0,
-      username: username ?? 'anonymous',
+      postId,
+      day,
+      loggedIn: !!userId,
+      room,
+      attemptsLeft: Math.max(0, CONFIG.maxAttempts - used),
+      bestScore: num(run.bestScore),
+      published: run.published === '1',
+      player,
+      legacy:
+        legacy.summons + legacy.assists + legacy.betrayals > 0 ? legacy : null,
+      cards: [...mine, ...cards],
+      haunt: num(haunt ?? undefined),
+      echoesSoFar: echoes,
     });
-  } catch (error) {
-    console.error(`API Init Error for post ${postId}:`, error);
-    let errorMessage = 'Unknown error during initialization';
-    if (error instanceof Error) {
-      errorMessage = `Initialization failed: ${error.message}`;
+  } catch (e) {
+    console.error('init failed', e);
+    return c.json(err(e instanceof Error ? e.message : 'init failed'), 400);
+  }
+});
+
+api.post('/legacy/seen', async (c) => {
+  if (context.userId) await redis.del(K.legacy(context.userId));
+  return c.json({ ok: true });
+});
+
+api.post('/run', async (c) => {
+  const { postId, userId } = context;
+  if (!postId) return c.json(err('postId missing'), 400);
+  if (!userId) return c.json(err('Log in to play'), 401);
+  const body = await c.req.json<RunRequest>();
+  const { room } = await ensurePost(postId);
+
+  // 3. validate input
+  const intended = parseMoves(body.intended ?? '');
+  if (!intended || intended.length === 0)
+    return c.json(err('Invalid moves'), 400);
+  const lineup = [...new Set(Array.isArray(body.lineup) ? body.lineup : [])];
+  if (lineup.length > CONFIG.maxLineup)
+    return c.json(err('Too many ghosts'), 400);
+
+  // 4. load ghosts from Redis (never from the client)
+  const ghostRecs: NonNullable<Awaited<ReturnType<typeof loadGhost>>>[] = [];
+  for (const id of lineup) {
+    const g = await loadGhost(postId, id);
+    if (!g || g.hidden) return c.json(err('Unknown ghost'), 400);
+    const mine = g.ownerId === userId;
+    const inPool = (await redis.zScore(K.ghosts(postId), id)) !== undefined;
+    if (!mine && !inPool) return c.json(err('Ghost not available'), 400);
+    ghostRecs.push(g);
+  }
+
+  // 2. atomic attempt counter
+  const runKey = K.run(postId, userId);
+  const attempt = await redis.hIncrBy(runKey, 'attempts', 1);
+  if (
+    attempt > CONFIG.maxAttempts ||
+    (body.attempt && body.attempt !== attempt)
+  ) {
+    await redis.hIncrBy(runKey, 'attempts', -1);
+    return c.json(err('Attempt already used'), 409);
+  }
+
+  // 5-6. authoritative simulation and score
+  const sim = simulate(
+    room,
+    intended,
+    ghostRecs.map((g) => toTrajectory(room, g.moves))
+  );
+  const assistGhosts = sim.events
+    .filter((e) => e.type === 'assist')
+    .map((e) => ghostRecs[e.ghostIndex]!);
+  const sc = score({
+    outcome: sim.outcome,
+    steps: sim.steps,
+    par: room.par,
+    attempt,
+    assists: assistGhosts.length,
+    unknownAssist: assistGhosts.some(
+      (g) => g.summons < CONFIG.unknownBelowSummons
+    ),
+    onlyForeignGhosts:
+      ghostRecs.length > 0 && ghostRecs.every((g) => g.ownerId !== userId),
+  });
+
+  // 7. persist
+  const name = await currentName();
+  const prev = await redis.hGetAll(runKey);
+  const user = await redis.hGetAll(K.user(userId));
+  const anonymous = user.anonymous === '1';
+  const ghostId = `${userId}-${attempt}`;
+  await redis.hSet(K.ghost(postId, ghostId), {
+    owner: anonymous ? 'A Redditor' : `u/${name}`,
+    ownerId: userId,
+    moves: sim.effective,
+    outcome: sim.outcome,
+    steps: String(sim.steps),
+    kind: 'player',
+    label: '',
+    createdAt: String(Date.now()),
+    published: '0',
+  });
+  if (attempt === 1)
+    await redis.hSet(runKey, { openedAt: String(body.openedAt ?? Date.now()) });
+  const used = new Set((prev.used ?? '').split(',').filter(Boolean));
+  lineup.forEach((id) => used.add(id));
+  const best = prev.bestGhost
+    ? { outcome: prev.bestOutcome as never, steps: num(prev.bestSteps) }
+    : null;
+  const newBest =
+    !best || betterRun({ outcome: sim.outcome, steps: sim.steps }, best);
+  const bestScore = Math.max(num(prev.bestScore), sc.total);
+  await redis.hSet(runKey, {
+    used: [...used].join(','),
+    bestScore: String(bestScore),
+    ...(newBest
+      ? {
+          bestGhost: ghostId,
+          bestOutcome: sim.outcome,
+          bestSteps: String(sim.steps),
+        }
+      : {}),
+  });
+
+  const eventsOut: RunResponse['events'] = [];
+  for (const id of lineup)
+    await redis.hIncrBy(K.gstat(postId, id), 'summons', 1);
+  for (const e of sim.events) {
+    const g = ghostRecs[e.ghostIndex]!;
+    await redis.hIncrBy(
+      K.gstat(postId, g.id),
+      e.type === 'assist' ? 'assists' : 'betrayals',
+      1
+    );
+    eventsOut.push({ t: e.t, type: e.type, ghostId: g.id, owner: g.owner });
+  }
+  for (const g of ghostRecs) {
+    if (g.kind !== 'player' || g.ownerId === userId) continue;
+    const mine = sim.events.filter((e) => ghostRecs[e.ghostIndex] === g);
+    await redis.hIncrBy(K.legacy(g.ownerId), 'summons', 1);
+    for (const e of mine) {
+      await redis.hIncrBy(
+        K.legacy(g.ownerId),
+        e.type === 'assist' ? 'assists' : 'betrayals',
+        1
+      );
+      if (e.type === 'assist')
+        await redis.hIncrBy(
+          K.user(g.ownerId),
+          'echoPoints',
+          CONFIG.assistEchoPoints
+        );
     }
-    return c.json<ErrorResponse>(
-      { status: 'error', message: errorMessage },
-      400
-    );
   }
-});
-
-api.post('/increment', async (c) => {
-  const { postId } = context;
-  if (!postId) {
-    return c.json<ErrorResponse>(
-      {
-        status: 'error',
-        message: 'postId is required',
-      },
-      400
-    );
-  }
-
-  const count = await redis.incrBy('count', 1);
-  return c.json<IncrementResponse>({
-    count,
+  const gain = Math.max(0, sc.total - num(prev.bestScore));
+  if (gain > 0) await redis.hIncrBy(K.user(userId), 'echoPoints', gain);
+  if (sc.total > 0)
+    await redis.zAdd(K.lbDay(postId), { member: userId, score: bestScore });
+  if (sim.outcome === 'escaped') await redis.incrBy(K.haunt(postId), 1);
+  await metric(postId, 'attempts');
+  await metric(
     postId,
-    type: 'increment',
+    sim.outcome === 'escaped'
+      ? 'escapes'
+      : sim.outcome === 'dead'
+        ? 'deaths'
+        : 'timeouts'
+  );
+  const streak = await touchStreak(userId);
+
+  // 8. publish echo after the last attempt
+  let published = false;
+  if (attempt >= CONFIG.maxAttempts) {
+    await publishBest(postId, userId, anonymous, name);
+    published = true;
+  }
+  const player = await playerStats(userId, name);
+  return c.json<RunResponse>({
+    type: 'run',
+    outcome: sim.outcome,
+    steps: sim.steps,
+    effective: sim.effective,
+    score: sc,
+    events: eventsOut,
+    bestScore,
+    attemptsLeft: Math.max(0, CONFIG.maxAttempts - attempt),
+    published,
+    player,
+    streak,
+    ghostId,
   });
 });
 
-api.post('/decrement', async (c) => {
-  const { postId } = context;
-  if (!postId) {
-    return c.json<ErrorResponse>(
-      {
-        status: 'error',
-        message: 'postId is required',
-      },
-      400
-    );
-  }
-
-  const count = await redis.incrBy('count', -1);
-  return c.json<DecrementResponse>({
-    count,
+api.post('/finish', async (c) => {
+  const { postId, userId } = context;
+  if (!postId || !userId) return c.json(err('Log in to play'), 401);
+  const run = await redis.hGetAll(K.run(postId, userId));
+  if (num(run.attempts) < 1)
+    return c.json(err('Play at least one attempt first'), 400);
+  const user = await redis.hGetAll(K.user(userId));
+  const ghostId = await publishBest(
     postId,
-    type: 'decrement',
+    userId,
+    user.anonymous === '1',
+    await currentName()
+  );
+  return c.json({ ok: true, ghostId, player: await playerStats(userId) });
+});
+
+api.get('/leaderboard', async (c) => {
+  const { postId, userId } = context;
+  if (!postId) return c.json(err('postId missing'), 400);
+  const top = await redis.zRange(K.lbDay(postId), 0, 19, {
+    by: 'rank',
+    reverse: true,
   });
+  const rows = await Promise.all(
+    top.map(async (m, i) => {
+      const u = await redis.hGetAll(K.user(m.member));
+      return {
+        rank: i + 1,
+        name: u.anonymous === '1' ? 'A Redditor' : `u/${u.name ?? 'unknown'}`,
+        score: m.score,
+        you: m.member === userId,
+      };
+    })
+  );
+  let you: LeaderboardResponse['you'] = null;
+  if (userId) {
+    const [s, card, idx] = await Promise.all([
+      redis.zScore(K.lbDay(postId), userId),
+      redis.zCard(K.lbDay(postId)),
+      redis.zRank(K.lbDay(postId), userId),
+    ]);
+    if (s !== undefined && idx !== undefined)
+      you = { rank: card - idx, score: s };
+  }
+  return c.json<LeaderboardResponse>({ type: 'leaderboard', rows, you });
+});
+
+api.post('/settings', async (c) => {
+  const { userId } = context;
+  if (!userId) return c.json(err('Log in first'), 401);
+  const b = await c.req.json<{ anonymous?: boolean }>();
+  if (typeof b.anonymous === 'boolean')
+    await redis.hSet(K.user(userId), { anonymous: b.anonymous ? '1' : '0' });
+  return c.json({ ok: true });
+});
+
+const EVENTS = new Set([
+  'splash',
+  'ghostSelect',
+  'attemptStarted',
+  'shares',
+  'legacyViewed',
+]);
+api.post('/event', async (c) => {
+  const { postId } = context;
+  const { name } = await c.req.json<{ name: string }>();
+  if (postId && EVENTS.has(name)) await metric(postId, name);
+  return c.json({ ok: true });
 });

@@ -1,60 +1,74 @@
 import './index.css';
-
-import { navigateTo } from '@devvit/web/client';
-import { context, requestExpandedMode } from '@devvit/web/client';
-import { StrictMode } from 'react';
+import { requestExpandedMode } from '@devvit/web/client';
+import { StrictMode, useEffect, useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { findTile, toTrajectory } from '../shared/sim';
+import type { PreviewResponse } from '../shared/types';
+import { getJson, ping } from './api';
+import { Board, ghostColor } from './Board';
 
 export const Splash = () => {
+  const [p, setP] = useState<PreviewResponse | null>(null);
+  const [t, setT] = useState(0);
+  useEffect(() => {
+    getJson<PreviewResponse>('/api/preview')
+      .then(setP)
+      .catch(() => undefined);
+    ping('splash');
+  }, []);
+  useEffect(() => {
+    const id = setInterval(() => setT((x) => (x + 1) % 14), 450);
+    return () => clearInterval(id);
+  }, []);
+  const ghosts = useMemo(() => {
+    if (!p) return [];
+    const trails = p.trails.length
+      ? p.trails
+      : p.room.archive.slice(0, 1).map((a) => a.moves);
+    return trails.map((m, i) => ({
+      id: `s${i}`,
+      traj: toTrajectory(p.room, m),
+      color: ghostColor(
+        `g${i}`,
+        i === 0 && !p.trails.length ? 'archive' : 'player'
+      ),
+      label: '',
+    }));
+  }, [p]);
   return (
-    <div className="flex relative flex-col justify-center items-center min-h-screen gap-4 bg-white dark:bg-gray-900">
-      <img
-        className="object-contain w-1/2 max-w-[250px] mx-auto"
-        src="/snoo.png"
-        alt="Snoo"
-      />
-      <div className="flex flex-col items-center gap-2">
-        <h1 className="text-2xl font-bold text-center text-gray-900 dark:text-white">
-          Hey {context.username ?? 'user'} 👋
-        </h1>
-        <p className="text-base text-center text-gray-600 dark:text-gray-300">
-          Edit{' '}
-          <span className="bg-[#e5ebee] dark:bg-gray-700 px-1 py-0.5 rounded">
-            src/client/splash.tsx
-          </span>{' '}
-          to get started.
-        </p>
+    <div
+      className="app"
+      style={{ justifyContent: 'center', minHeight: '100%' }}
+    >
+      <div className="row between">
+        <h1>ECHO</h1>
+        <span className="pill">{p ? `#${p.day}` : 'DAILY'}</span>
       </div>
-      <div className="flex items-center justify-center mt-5">
+      <p className="muted">
+        Every run leaves a ghost. Someone else will have to trust it.
+      </p>
+      {p && (
+        <Board
+          room={p.room}
+          step={t}
+          player={findTile(p.room, 'S')}
+          ghosts={ghosts}
+          trails
+        />
+      )}
+      <div className="row between">
+        <span className="muted">
+          {p
+            ? `${p.echoesSoFar} echo${p.echoesSoFar === 1 ? '' : 'es'} so far`
+            : ' '}
+        </span>
         <button
-          className="flex items-center justify-center bg-[#d93900] dark:bg-orange-600 text-white w-auto h-10 rounded-full cursor-pointer transition-colors px-4 hover:bg-[#c23300] dark:hover:bg-orange-700"
+          className="btn primary"
           onClick={(e) => requestExpandedMode(e.nativeEvent, 'game')}
         >
-          Tap to Start
+          Play
         </button>
       </div>
-      <footer className="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-3 text-[0.8em] text-gray-600 dark:text-gray-400">
-        <button
-          className="cursor-pointer hover:text-gray-900 dark:hover:text-white transition-colors"
-          onClick={() => navigateTo('https://developers.reddit.com/docs')}
-        >
-          Docs
-        </button>
-        <span className="text-gray-300 dark:text-gray-600">|</span>
-        <button
-          className="cursor-pointer hover:text-gray-900 dark:hover:text-white transition-colors"
-          onClick={() => navigateTo('https://www.reddit.com/r/Devvit')}
-        >
-          r/Devvit
-        </button>
-        <span className="text-gray-300 dark:text-gray-600">|</span>
-        <button
-          className="cursor-pointer hover:text-gray-900 dark:hover:text-white transition-colors"
-          onClick={() => navigateTo('https://discord.com/invite/R7yu2wh9Qz')}
-        >
-          Discord
-        </button>
-      </footer>
     </div>
   );
 };

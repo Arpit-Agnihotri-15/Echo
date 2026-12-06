@@ -1,0 +1,30 @@
+{
+  "id": 2,
+  "name": "Two Locks",
+  "difficulty": 2,
+  "grid": [
+    "###########",
+    "#.a.#..#..#",
+    "#S..A..B.E#",
+    "#.b.#..#..#",
+    "###########"
+  ],
+  "links": {
+    "A": "a",
+    "B": "b"
+  },
+  "trapLinks": {},
+  "hint": "Two doors, two plates. One echo is not enough.",
+  "archive": [
+    {
+      "label": "Perfect hold a",
+      "moves": "UR........"
+    },
+    {
+      "label": "Perfect hold b",
+      "moves": "DR........"
+    }
+  ],
+  "maxSteps": 60,
+  "par": 8
+}

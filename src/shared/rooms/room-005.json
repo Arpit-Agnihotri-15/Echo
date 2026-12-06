@@ -1,0 +1,36 @@
+{
+  "id": 5,
+  "name": "The Relay",
+  "difficulty": 3,
+  "grid": [
+    "###########",
+    "#S.a#######",
+    "#...A.###E#",
+    "#...#.b1B^#",
+    "###########"
+  ],
+  "links": {
+    "A": "a",
+    "B": "b"
+  },
+  "trapLinks": {
+    "^": "1"
+  },
+  "hint": "Hand the door from one echo to the next.",
+  "archive": [
+    {
+      "label": "Perfect hold a",
+      "moves": "RR.........."
+    },
+    {
+      "label": "Perfect hold b",
+      "moves": "DRRRRDR..........."
+    },
+    {
+      "label": "Trap plate",
+      "moves": "DDRRRRRR.........."
+    }
+  ],
+  "maxSteps": 60,
+  "par": 11
+}

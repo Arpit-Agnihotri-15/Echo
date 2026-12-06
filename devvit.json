@@ -20,29 +20,47 @@
   "menu": {
     "items": [
       {
-        "label": "Create a new post",
-        "description": "ec--ho",
+        "label": "Create Echo room now",
+        "description": "Post the next Echo room",
         "location": "subreddit",
         "forUserType": "moderator",
         "endpoint": "/internal/menu/post-create"
       },
       {
-        "label": "Example form",
-        "description": "Show a simple form",
-        "location": "subreddit",
+        "label": "Hide an Echo ghost",
+        "description": "Remove a ghost from the pool",
+        "location": "post",
         "forUserType": "moderator",
-        "endpoint": "/internal/menu/example-form"
+        "endpoint": "/internal/menu/hide-ghost"
+      },
+      {
+        "label": "Reset Echo ghost pool",
+        "description": "Clear this room's ghosts, keep archive echoes",
+        "location": "post",
+        "forUserType": "moderator",
+        "endpoint": "/internal/menu/reset-pool"
       }
     ]
   },
   "forms": {
-    "exampleForm": "/internal/form/example-submit"
+    "hideGhost": "/internal/form/hide-ghost"
   },
   "triggers": {
     "onAppInstall": "/internal/triggers/on-app-install"
   },
+  "scheduler": {
+    "tasks": {
+      "daily-room": {
+        "endpoint": "/internal/scheduler/daily-room",
+        "cron": "5 0 * * *"
+      }
+    }
+  },
   "scripts": {
     "dev": "vite build --watch",
     "build": "vite build"
+  },
+  "dev": {
+    "subreddit": "ec__ho_dev"
   }
 }

@@ -6,14 +6,16 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
-    "deploy": "npm run test:types && npm run lint && devvit upload",
+    "deploy": "npm run test:types && npm run lint && npm run test:unit && devvit upload",
     "dev": "devvit playtest",
     "launch": "npm run deploy && devvit publish",
     "lint": "eslint 'src/**/*.{ts,tsx}'",
     "login": "devvit login",
     "prettier": "prettier --write .",
     "test:types": "tsc --build",
-    "test:unit": "node --experimental-strip-types --no-warnings=ExperimentalWarning --test \"src/**/*.test.ts\""
+    "test:unit": "vitest run",
+    "test": "vitest run",
+    "rooms:check": "tsx tools/solve.ts"
   },
   "engines": {
     "node": ">=24.0.0"
@@ -40,8 +42,10 @@
     "globals": "17.14.0",
     "prettier": "3.9.10",
     "tailwindcss": "4.3.5",
+    "tsx": "^4.23.15",
     "typescript": "6.0.3",
     "typescript-eslint": "8.72.2",
-    "vite": "8.3.7"
+    "vite": "8.3.7",
+    "vitest": "^4.1.12"
   }
 }

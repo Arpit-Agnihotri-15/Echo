@@ -1,0 +1,29 @@
+{
+  "id": 3,
+  "name": "Don't Linger",
+  "difficulty": 2,
+  "grid": ["#########", "#.a.#...#", "#S..A^.E#", "#.1.#...#", "#########"],
+  "links": {
+    "A": "a"
+  },
+  "trapLinks": {
+    "^": "1"
+  },
+  "hint": "Not every plate is a friend. Check who stands where.",
+  "archive": [
+    {
+      "label": "Perfect hold",
+      "moves": "UR......"
+    },
+    {
+      "label": "Slow hold",
+      "moves": "..UR....."
+    },
+    {
+      "label": "Trap plate",
+      "moves": "DR........"
+    }
+  ],
+  "maxSteps": 60,
+  "par": 6
+}

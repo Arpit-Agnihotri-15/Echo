@@ -1,0 +1,30 @@
+{
+  "id": 4,
+  "name": "Crossed Wires",
+  "difficulty": 3,
+  "grid": [
+    "###########",
+    "#.b.#a.#..#",
+    "#S..A..B.E#",
+    "#...#..#..#",
+    "###########"
+  ],
+  "links": {
+    "A": "b",
+    "B": "a"
+  },
+  "trapLinks": {},
+  "hint": "Each plate opens the other door.",
+  "archive": [
+    {
+      "label": "Perfect hold b",
+      "moves": "UR........"
+    },
+    {
+      "label": "Perfect hold a",
+      "moves": "RRRRU......."
+    }
+  ],
+  "maxSteps": 60,
+  "par": 8
+}

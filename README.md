@@ -1,27 +1,39 @@
-## Devvit React Starter
+# ECHO — every run leaves a ghost
 
-A starter to build web applications on Reddit's developer platform
-
-- [Devvit](https://developers.reddit.com/): A way to build and deploy immersive games on Reddit
-- [Vite](https://vite.dev/): For compiling the webView
-- [React](https://react.dev/): For UI
-- [Hono](https://hono.dev/): For backend logic
-- [Tailwind](https://tailwindcss.com/): For styles
-- [TypeScript](https://www.typescriptlang.org/): For type safety
-
-## Getting Started
-
-> Make sure you have Node 22 downloaded on your machine before running!
-
-1. Run `npm create devvit@latest --template=react`
-2. Go through the installation wizard. You will need to create a Reddit account and connect it to Reddit developers
-3. Copy the command on the success page into your terminal
+A daily, turn-based, asynchronous puzzle for Reddit, built on **Devvit Web** (React + Hono server + Redis + scheduler).
+You solve a room with the help of *ghosts*: replays of other Redditors and of your own earlier attempts.
+Ghosts can hold doors open or stand on the wrong plate. Your best run becomes a ghost for the next player.
 
 ## Commands
 
-- `npm run dev`: Starts a development server where you can develop your application live on Reddit.
-- `npm run build`: Builds your client and server projects
-- `npm run deploy`: Uploads a new version of your app
-- `npm run launch`: Publishes your app for review
-- `npm run login`: Logs your CLI into Reddit
-- `npm run type-check`: Type checks, lints, and prettifies your app
+| Command | What it does |
+| --- | --- |
+| `npm install` | install dependencies (Node 22+/24 per `.nvmrc`) |
+| `npm run test:unit` | 33 tests: simulation, traps, attribution, scoring, room validation, determinism |
+| `npm run rooms:check` | solver: proves each room is solo-impossible and prints par |
+| `npm run test:types` | TypeScript build of client, server, shared |
+| `npm run lint` | ESLint |
+| `npm run build` | build client + server into `dist/` |
+| `npm run dev` | `devvit playtest` on your test subreddit |
+| `npm run deploy` | types + lint + tests + `devvit upload` |
+| `npm run launch` | deploy + `devvit publish` |
+
+## How it fits the PRD
+
+- `src/shared/sim.ts` — one deterministic simulation used by client **and** server (PRD 4.3, 8.3).
+- `src/server/routes/api.ts` — `/api/init`, `/run` (re-simulates every run), `/finish`, `/leaderboard`, `/settings`, `/event`, `/preview`.
+- `src/server/core/ghosts.ts` — candidate pool (2 reliable, 2 fresh, fastest, fallen, wildcard, archive) per PRD 8.7.
+- `src/shared/rooms/room-00N.json` — rooms 1-5 (ASCII + links + archive echoes + par). Spike link format: `"trapLinks": {"^": "1"}` (spike symbol -> trap plate).
+- Scheduler `daily-room` (00:05 UTC), install trigger, and moderator menu: create room, hide ghost, reset ghost pool.
+- Archive echoes are labelled "Archive echo" everywhere; no fake players or fake crowd numbers.
+
+## Privacy
+
+Stores only Reddit user id, display name and game data (ghost move strings, scores, streaks). No emails, no free text, no third-party analytics.
+Players can toggle "Anonymous echo" (shown as "A Redditor").
+
+## Known gaps (see PRD cut list)
+
+Rooms 6-9, weekly leaderboard, rank flair, archive screen and posting the share text as a comment are not built; the share button copies the text to the clipboard.
+
+Licensed BSD-3-Clause (see LICENSE).

@@ -1,0 +1,23 @@
+{
+  "id": 1,
+  "name": "First Light",
+  "difficulty": 1,
+  "grid": ["#########", "#S..#...#", "#.a.A..E#", "#...#...#", "#########"],
+  "links": {
+    "A": "a"
+  },
+  "trapLinks": {},
+  "hint": "You cannot be in two places. Your echo can.",
+  "archive": [
+    {
+      "label": "Perfect hold",
+      "moves": "DR.........."
+    },
+    {
+      "label": "Slow hold",
+      "moves": "..DR......."
+    }
+  ],
+  "maxSteps": 60,
+  "par": 7
+}
