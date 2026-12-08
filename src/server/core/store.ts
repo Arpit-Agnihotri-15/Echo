@@ -1,5 +1,5 @@
 import { redis } from '@devvit/web/server';
-import { roomById, roomForDay } from '../../shared/rooms';
+import { roomById, roomForDate } from '../../shared/rooms';
 import { simulate } from '../../shared/sim';
 import type { Move, Outcome, Room } from '../../shared/types';
 
@@ -16,6 +16,10 @@ export const K = {
   haunt: (p: string) => `haunt:${p}`,
   metrics: (p: string) => `metrics:${p}`,
   dayCounter: 'meta:day',
+  /** postId of the daily room for a UTC date (YYYY-MM-DD). */
+  daily: (date: string) => `daily:${date}`,
+  /** Atomic claim so two creators on the same date cannot both post. */
+  dailyLock: (date: string) => `dailylock:${date}`,
 };
 
 export const qualityScore = (outcome: Outcome, steps: number) =>
@@ -63,7 +67,7 @@ export async function ensurePost(
   if (!rec.roomId) {
     // Post was created outside Echo's own flow (e.g. old template menu): adopt it.
     const day = await redis.incrBy(K.dayCounter, 1);
-    await seedPost(postId, day, roomForDay(day));
+    await seedPost(postId, day, roomForDate(new Date()));
     rec = await redis.hGetAll(K.post(postId));
   }
   return { room: roomById(num(rec.roomId, 1)), day: num(rec.day, 1) };

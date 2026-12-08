@@ -7,6 +7,8 @@ export type Room = {
   id: number;
   name: string;
   difficulty: number;
+  /** Friday boss room: needs three echoes. */
+  boss?: boolean;
   grid: string[];
   /** door letter -> plate letter */
   links: Record<string, string>;

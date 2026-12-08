@@ -3,14 +3,15 @@ You are writing a Devvit web application that will be executed on Reddit.com.
 ## Tech Stack
 
 - **Frontend**: React 19, Tailwind CSS 4, Vite
-- **Backend**: Node.js v22 serverless environment (Devvit), Hono, TRPC
-- **Communication**: tRPC v11 for end-to-end type safety
+- **Backend**: Node.js v22 serverless environment (Devvit), Hono, Redis
+- **Communication**: plain JSON over Hono routes (`/api/*`, `/internal/*`); request/response types live in `src/shared/types.ts`
 
 ## Layout & Architecture
 
 - `/src/server`: **Backend Code**. This runs in a secure, serverless environment.
-  - `trpc.ts`: Defines the API router and procedures.
   - `index.ts`: Main server entry point (Hono app).
+  - `routes/`: `api.ts` (game API), `menu.ts`, `forms.ts`, `scheduler.ts`, `triggers.ts`.
+  - `core/`: Redis keys and seeding (`store.ts`), daily post (`post.ts`), ghost pool (`ghosts.ts`), players (`player.ts`).
   - Access `redis`, `reddit`, and `context` here via `@devvit/web/server`.
 - `/src/client`: **Frontend Code**. This is executed inside of an iFrame on reddit.com
   - To add an entrypoint, create a HTML file and add to the mapping inside of `devvit.json`
@@ -34,7 +35,8 @@ You are writing a Devvit web application that will be executed on Reddit.com.
 
 ## Commands
 
-- `npm run type-check`: Check typescript types
+- `npm run test:types`: Check typescript types
+- `npm run rooms:check`: Prove every room is solo-impossible and print par (`-- --write` updates par in the room JSON)
 - `npm run lint`: Check the linter
 - `npm run test -- my-file-name`: Run tests isolated to a file
 

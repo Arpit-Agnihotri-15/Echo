@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { createRoot } from 'react-dom/client';
 import { CONFIG } from '../shared/config';
+import { bossHeadline } from '../shared/rooms';
 import { simulate, toTrajectory, findTile } from '../shared/sim';
 import type {
   GhostCard,
@@ -233,6 +234,11 @@ function Briefing({
   return (
     <div className="col">
       <Board room={init.room} step={0} player={start} ghosts={[]} />
+      {bossHeadline(init.room, init.haunt) && (
+        <p className="callout good" role="status">
+          {bossHeadline(init.room, init.haunt)}
+        </p>
+      )}
       <p className="callout">{init.room.hint}</p>
       <div className="row between">
         <span className="muted">Par {init.room.par} steps</span>
