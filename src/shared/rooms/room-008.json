@@ -1,0 +1,31 @@
+{
+  "id": 8,
+  "name": "The Long Wait",
+  "difficulty": 3,
+  "grid": [
+    "#############",
+    "#S.A.E#######",
+    "#.###########",
+    "#...........#",
+    "###########.#",
+    "#a..........#",
+    "#############"
+  ],
+  "links": {
+    "A": "a"
+  },
+  "trapLinks": {},
+  "hint": "The plate is a long walk away. Your echo has to make the trip.",
+  "archive": [
+    {
+      "label": "Perfect hold",
+      "moves": "DDRRRRRRRRRRDDLLLLLLLLLL......"
+    },
+    {
+      "label": "Slow hold",
+      "moves": "....DDRRRRRRRRRRDDLLLLLLLLLL......"
+    }
+  ],
+  "maxSteps": 60,
+  "par": 27
+}

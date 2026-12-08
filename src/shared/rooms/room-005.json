@@ -28,7 +28,7 @@
     },
     {
       "label": "Trap plate",
-      "moves": "DDRRRRRR.........."
+      "moves": "DRRRRDRR.........."
     }
   ],
   "maxSteps": 60,

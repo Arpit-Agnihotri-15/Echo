@@ -8,10 +8,18 @@ export const menu = new Hono();
 
 menu.post('/post-create', async (c) => {
   try {
-    const post = await createPost();
+    const result = await createPost();
+    if (!result.postId) {
+      return c.json<UiResponse>(
+        { showToast: "Today's room is being created. Try again in a moment." },
+        200
+      );
+    }
+    // Same day, same room: send the moderator to the existing post instead
+    // of creating a duplicate.
     return c.json<UiResponse>(
       {
-        navigateTo: `https://reddit.com/r/${context.subredditName}/comments/${post.id}`,
+        navigateTo: `https://reddit.com/r/${context.subredditName}/comments/${result.postId}`,
       },
       200
     );

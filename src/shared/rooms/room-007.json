@@ -1,0 +1,36 @@
+{
+  "id": 7,
+  "name": "Trap Garden",
+  "difficulty": 4,
+  "grid": [
+    "############",
+    "#...a.#.#..#",
+    "#S1...^.*AE#",
+    "#..2..#.#..#",
+    "############"
+  ],
+  "links": {
+    "A": "a"
+  },
+  "trapLinks": {
+    "^": "1",
+    "*": "2"
+  },
+  "hint": "Two gates, two coral plates. Watch where each echo stands.",
+  "archive": [
+    {
+      "label": "Perfect hold",
+      "moves": "URRR........"
+    },
+    {
+      "label": "Trap plate 1",
+      "moves": "R..........."
+    },
+    {
+      "label": "Trap plate 2",
+      "moves": "DRR........."
+    }
+  ],
+  "maxSteps": 60,
+  "par": 9
+}

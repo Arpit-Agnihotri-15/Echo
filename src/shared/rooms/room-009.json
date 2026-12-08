@@ -1,0 +1,47 @@
+{
+  "id": 9,
+  "name": "Crowded Crypt",
+  "difficulty": 5,
+  "boss": true,
+  "grid": [
+    "#############",
+    "#.a.#.b#.c#.#",
+    "#S..A.^B.*CE#",
+    "#..1#2.#..#.#",
+    "#############"
+  ],
+  "links": {
+    "A": "a",
+    "B": "b",
+    "C": "c"
+  },
+  "trapLinks": {
+    "^": "1",
+    "*": "2"
+  },
+  "hint": "Three gates. Three echoes. Everyone's ghost counts today.",
+  "archive": [
+    {
+      "label": "Perfect hold a",
+      "moves": "UR............"
+    },
+    {
+      "label": "Perfect hold b",
+      "moves": "RRRRRU........"
+    },
+    {
+      "label": "Perfect hold c",
+      "moves": "RRRRR.RRRU...."
+    },
+    {
+      "label": "Trap plate 1",
+      "moves": "DRR........."
+    },
+    {
+      "label": "Trap plate 2",
+      "moves": "RRRRD......."
+    }
+  ],
+  "maxSteps": 60,
+  "par": 12
+}

@@ -1,0 +1,35 @@
+{
+  "id": 6,
+  "name": "Narrow Escape",
+  "difficulty": 4,
+  "grid": [
+    "###########",
+    "#S.1.a#####",
+    "#.#########",
+    "#.....^A.E#",
+    "###########"
+  ],
+  "links": {
+    "A": "a"
+  },
+  "trapLinks": {
+    "^": "1"
+  },
+  "hint": "Your echo walks over a coral plate on its way. Mind the clock.",
+  "archive": [
+    {
+      "label": "Perfect hold",
+      "moves": "....RRRR...."
+    },
+    {
+      "label": "Slow hold",
+      "moves": "........RRRR...."
+    },
+    {
+      "label": "Trap plate",
+      "moves": "RR.........."
+    }
+  ],
+  "maxSteps": 60,
+  "par": 11
+}
