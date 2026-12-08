@@ -10,8 +10,10 @@ import {
 import { createRoot } from 'react-dom/client';
 import { CONFIG } from '../shared/config';
 import { bossHeadline } from '../shared/rooms';
+import { shareText } from '../shared/share';
 import { simulate, toTrajectory, findTile } from '../shared/sim';
 import type {
+  ShareCommentResponse,
   GhostCard,
   InitResponse,
   LeaderboardResponse,
@@ -244,9 +246,27 @@ function Briefing({
         <span className="muted">Par {init.room.par} steps</span>
         <Dots left={attemptsLeft} />
       </div>
-      <div className="card row between">
-        <span className="muted">Haunt Meter</span>
-        <b className="mono">{init.haunt} escapes</b>
+      <div className="card col" style={{ gap: 6 }}>
+        <div className="row between">
+          <span className="muted">Haunt Meter</span>
+          <b className="mono">{init.community.mood}</b>
+        </div>
+        <div
+          className="bar"
+          role="progressbar"
+          aria-label="Haunt Meter progress"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={init.community.pct}
+        >
+          <div style={{ width: `${init.community.pct}%` }} />
+        </div>
+        <span className="muted">
+          {init.community.nextMood
+            ? `${init.community.toNext} more escapes in this subreddit to reach ${init.community.nextMood}.`
+            : init.community.blurb}{' '}
+          {init.haunt} escaped this room.
+        </span>
       </div>
       {!init.loggedIn && (
         <p className="callout bad">
@@ -619,8 +639,27 @@ function Result({
   const assists = run?.events.filter((e) => e.type === 'assist').length ?? 0;
   const betrayals = run?.events.filter((e) => e.type === 'betray').length ?? 0;
   const share = run
-    ? `Echo #${init.day} | ${run.outcome === 'escaped' ? `Escaped in ${run.steps} steps` : run.outcome === 'dead' ? 'Fell' : 'Lost in time'} | ${assists} echoes helped | ${betrayals} betrayal${betrayals === 1 ? '' : 's'}`
+    ? shareText({
+        day: init.day,
+        outcome: run.outcome,
+        steps: run.steps,
+        assists,
+        betrayals,
+      })
     : `Echo #${init.day} | Best score ${bestScore}`;
+  const [commentState, setCommentState] = useState<
+    'idle' | 'posting' | 'posted' | 'error'
+  >('idle');
+  const postComment = async () => {
+    setCommentState('posting');
+    try {
+      await postJson<ShareCommentResponse>('/api/share-comment');
+      setCommentState('posted');
+      ping('shares');
+    } catch {
+      setCommentState('error');
+    }
+  };
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(share);
@@ -725,6 +764,27 @@ function Result({
           Practice
         </button>
       </div>
+      {init.loggedIn && run && !played?.practice && (
+        <>
+          <button
+            className="btn"
+            style={{ minHeight: 44 }}
+            onClick={postComment}
+            disabled={commentState === 'posting' || commentState === 'posted'}
+          >
+            {commentState === 'posting'
+              ? 'Posting...'
+              : commentState === 'posted'
+                ? 'Posted as a comment'
+                : 'Post result as a comment'}
+          </button>
+          {commentState === 'error' && (
+            <p className="callout bad" role="alert">
+              Could not post the comment. You can still copy the result.
+            </p>
+          )}
+        </>
+      )}
     </div>
   );
 }
