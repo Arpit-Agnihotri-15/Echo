@@ -1,5 +1,5 @@
 import { reddit, redis } from '@devvit/web/server';
-import { roomForDate } from '../../shared/rooms';
+import { roomById, roomForDate } from '../../shared/rooms';
 import { K, seedPost, todayUTC } from './store';
 
 export type CreatePostResult =
@@ -44,4 +44,15 @@ export const createPost = async (): Promise<CreatePostResult> => {
     await redis.del(K.dailyLock(date));
     throw error;
   }
+};
+
+/** Moderator tool: post any room, any time. Does not touch the one-per-day guard. */
+export const createTestPost = async (roomId: number): Promise<string> => {
+  const room = roomById(roomId);
+  const day = await redis.incrBy(K.dayCounter, 1);
+  const post = await reddit.submitCustomPost({
+    title: `Echo #${day}: ${room.name} (test room)`,
+  });
+  await seedPost(post.id, day, room);
+  return post.id;
 };

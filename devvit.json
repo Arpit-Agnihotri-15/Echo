@@ -17,6 +17,13 @@
     "dir": "dist/server",
     "entry": "index.cjs"
   },
+  "permissions": {
+    "reddit": {
+      "asUser": [
+        "SUBMIT_COMMENT"
+      ]
+    }
+  },
   "menu": {
     "items": [
       {
@@ -25,6 +32,13 @@
         "location": "subreddit",
         "forUserType": "moderator",
         "endpoint": "/internal/menu/post-create"
+      },
+      {
+        "label": "Create Echo test room",
+        "description": "Post any room now for playtesting",
+        "location": "subreddit",
+        "forUserType": "moderator",
+        "endpoint": "/internal/menu/test-room"
       },
       {
         "label": "Hide an Echo ghost",
@@ -43,7 +57,9 @@
     ]
   },
   "forms": {
-    "hideGhost": "/internal/form/hide-ghost"
+    "hideGhost": "/internal/form/hide-ghost",
+    "resetPool": "/internal/form/reset-pool",
+    "testRoom": "/internal/form/test-room"
   },
   "triggers": {
     "onAppInstall": "/internal/triggers/on-app-install"

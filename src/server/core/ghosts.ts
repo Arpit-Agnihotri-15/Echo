@@ -4,7 +4,7 @@ import { trustScore } from '../../shared/scoring';
 import type { GhostCard, Outcome } from '../../shared/types';
 import { K, num } from './store';
 
-type Raw = GhostCard & {
+export type Raw = GhostCard & {
   ownerId: string;
   createdAt: number;
   assists: number;
@@ -64,36 +64,38 @@ const strip = (r: Raw): GhostCard => ({
   betrayals: r.betrayals,
 });
 
-/** PRD 8.7: 2 reliable, 2 fresh, 1 fastest, 1 fallen, 1 wildcard, archive fill. Server-built. */
-export async function buildCandidates(
+/**
+ * Pure candidate selection (PRD 8.7): 2 reliable, 2 fresh, 1 fastest, 1 fallen,
+ * 1 wildcard, then archive echoes. Archive helpers ("Perfect ...") are reserved
+ * first so a busy pool can never push out the echoes a room needs (the Friday
+ * boss needs all three). Real ghosts fill whatever slots remain.
+ */
+export function selectCandidates(
+  all: Raw[],
   postId: string,
   viewerId: string,
   attempt: number,
   used: string[]
-) {
-  const [top, fresh] = await Promise.all([
-    redis.zRange(K.ghosts(postId), 0, 39, { by: 'rank', reverse: true }),
-    redis.zRange(K.ghostsNew(postId), 0, 19, { by: 'rank', reverse: true }),
-  ]);
-  const ids = [
-    ...new Set([...top.map((m) => m.member), ...fresh.map((m) => m.member)]),
-  ];
-  const all = (
-    await Promise.all(ids.map((id) => loadGhost(postId, id)))
-  ).filter((g): g is Raw => !!g && !g.hidden);
-  const archive = all
+): GhostCard[] {
+  const slots = CONFIG.candidateSlots;
+  const visible = all.filter((g) => !g.hidden);
+  const archive = visible
     .filter((g) => g.kind === 'archive')
     .sort((a, b) => a.id.localeCompare(b.id));
-  const foreign = all.filter(
+  const helpers = archive.filter((g) => g.label.startsWith('Perfect'));
+  // Always at least one archive echo, and every Perfect helper.
+  const reserved = helpers.length > 0 ? helpers : archive.slice(0, 1);
+  const foreign = visible.filter(
     (g) => g.kind === 'player' && g.ownerId !== viewerId && !used.includes(g.id)
   );
 
-  const picked: Raw[] = [];
+  const foreignPicked: Raw[] = [];
+  const foreignRoom = Math.max(0, slots - reserved.length);
   const take = (list: Raw[], n: number) => {
     for (const g of list) {
-      if (n <= 0) break;
-      if (!picked.includes(g)) {
-        picked.push(g);
+      if (n <= 0 || foreignPicked.length >= foreignRoom) break;
+      if (!foreignPicked.includes(g)) {
+        foreignPicked.push(g);
         n--;
       }
     }
@@ -120,17 +122,35 @@ export async function buildCandidates(
     foreign.filter((g) => g.outcome === 'dead'),
     1
   );
-  const rest = foreign.filter((g) => !picked.includes(g));
+  const rest = foreign.filter((g) => !foreignPicked.includes(g));
   if (rest.length)
     take([rest[hash(`${viewerId}:${postId}:${attempt}`) % rest.length]!], 1);
-  // archive: always one, then fill remaining slots with more archive echoes
-  const archiveFirst = archive[0];
-  if (archiveFirst) picked.push(archiveFirst);
-  for (const a of archive.slice(1)) {
-    if (picked.length >= CONFIG.candidateSlots) break;
-    picked.push(a);
+
+  const picked: Raw[] = [...foreignPicked, ...reserved];
+  for (const a of archive) {
+    if (picked.length >= slots) break;
+    if (!picked.includes(a)) picked.push(a);
   }
-  return picked.slice(0, CONFIG.candidateSlots).map(strip);
+  return picked.slice(0, slots).map(strip);
+}
+
+export async function buildCandidates(
+  postId: string,
+  viewerId: string,
+  attempt: number,
+  used: string[]
+) {
+  const [top, fresh] = await Promise.all([
+    redis.zRange(K.ghosts(postId), 0, 39, { by: 'rank', reverse: true }),
+    redis.zRange(K.ghostsNew(postId), 0, 19, { by: 'rank', reverse: true }),
+  ]);
+  const ids = [
+    ...new Set([...top.map((m) => m.member), ...fresh.map((m) => m.member)]),
+  ];
+  const all = (
+    await Promise.all(ids.map((id) => loadGhost(postId, id)))
+  ).filter((g): g is Raw => !!g);
+  return selectCandidates(all, postId, viewerId, attempt, used);
 }
 
 export async function selfCards(

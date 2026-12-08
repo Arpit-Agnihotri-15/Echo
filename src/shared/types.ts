@@ -1,3 +1,5 @@
+import type { CommunityStatus } from './community';
+
 export type Move = 'U' | 'D' | 'L' | 'R' | '.';
 export type Pos = { x: number; y: number };
 export type Trajectory = Pos[];
@@ -83,6 +85,7 @@ export type InitResponse = {
   legacy: Legacy | null;
   cards: GhostCard[];
   haunt: number;
+  community: CommunityStatus;
   echoesSoFar: number;
 };
 
@@ -129,3 +132,8 @@ export type LeaderboardResponse = {
 };
 
 export type ErrorResponse = { status: 'error'; message: string };
+
+export type ShareCommentResponse = {
+  status: 'posted' | 'already';
+  commentId?: string;
+};

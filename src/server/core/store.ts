@@ -16,6 +16,10 @@ export const K = {
   haunt: (p: string) => `haunt:${p}`,
   metrics: (p: string) => `metrics:${p}`,
   dayCounter: 'meta:day',
+  /** Escapes by everyone in this subreddit (Haunt Meter). */
+  hauntTotal: 'haunt:total',
+  /** Real (non-archive) echoes published to a post's pool. */
+  echoes: (p: string) => `echoes:${p}`,
   /** postId of the daily room for a UTC date (YYYY-MM-DD). */
   daily: (date: string) => `daily:${date}`,
   /** Atomic claim so two creators on the same date cannot both post. */
@@ -75,4 +79,22 @@ export async function ensurePost(
 
 export async function metric(postId: string, field: string, by = 1) {
   await redis.hIncrBy(K.metrics(postId), field, by);
+}
+
+/** Number of real players' echoes in a post's pool (archive echoes do not count). */
+export async function echoCount(postId: string, room: Room): Promise<number> {
+  const raw = await redis.get(K.echoes(postId));
+  if (raw !== undefined && raw !== null && raw !== '')
+    return Math.max(0, num(raw));
+  // Posts created before the counter existed: pool size minus the archive echoes.
+  return Math.max(0, (await redis.zCard(K.ghosts(postId))) - room.archive.length);
+}
+
+/** Adjust the real-echo counter, initialising it from the pool size on first use. */
+export async function bumpEchoes(postId: string, room: Room, by: number) {
+  const key = K.echoes(postId);
+  const raw = await redis.get(key);
+  if (raw === undefined || raw === null || raw === '')
+    await redis.set(key, String(await echoCount(postId, room)));
+  await redis.incrBy(key, by);
 }
